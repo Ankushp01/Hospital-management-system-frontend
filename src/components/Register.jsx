@@ -121,6 +121,7 @@ function Register() {
                             <label className="block mb-1 font-medium">Password *</label>
                             <input
                                 type="password"
+                                autoComplete="new-password"
                                 {...register('password', {
                                     required: 'Password is required',
                                     minLength: { value: 8, message: 'Password must be at least 8 characters' },

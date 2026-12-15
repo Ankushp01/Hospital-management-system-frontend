@@ -55,6 +55,7 @@ function Login() {
                             <label className="block mb-1 font-medium">Email</label>
                             <input
                                 type="email"
+                                autoComplete="email"
                                 {...register('email', { required: 'Email is required' })}
                                 className="w-full p-2 border rounded"
                             />
@@ -67,6 +68,7 @@ function Login() {
                             <label className="block mb-1 font-medium">Password</label>
                             <input
                                 type="password"
+                                autoComplete="current-password"
                                 {...register('password', { required: 'Password is required' })}
                                 className="w-full p-2 border rounded"
                             />
