@@ -1,95 +1,135 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { makeAppointment, updateAppointment } from '../axios/appointment';
 import { getDoctorLists } from '../axios/service';
 import Header from './Header';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+const DEFAULT_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '14:00', '14:30', '15:00'];
+
 function AppointmentForm() {
     const location = useLocation();
     const navigate = useNavigate();
-    const details = location.state || {};
+    const details = location.state || null;
+    const isEditingExisting = Boolean(details && details._id);
 
     const formatDate = (dateStr) => {
+        if (!dateStr) return '';
         const d = new Date(dateStr);
-        return d.toISOString().split("T")[0];
+        return Number.isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
     };
 
     const [form, setForm] = useState({
-        doctor: details?.doctor || '',
+        doctorId: details?.doctorId || '',
         date: details?.date ? formatDate(details.date) : '',
-        status: details?.status || 'pending',
         timeSlot: details?.timeSlot || '',
+        notes: details?.notes || '',
     });
 
-    const [edit, setEdit] = useState(details && Object.keys(details).length > 0 ? false : true);
     const [doctorLists, setDoctorLists] = useState([]);
+    const [loadingDoctors, setLoadingDoctors] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState('');
 
     useEffect(() => {
-        const fetchDoctors = async () => {
-            try {
-                const res = await getDoctorLists();
-                setDoctorLists(res.data);
-            } catch (err) {
-                console.error("Failed to load doctor list", err);
-            }
+        let active = true;
+        getDoctorLists()
+            .then((doctors) => {
+                if (active) setDoctorLists(Array.isArray(doctors) ? doctors : []);
+            })
+            .catch(() => {
+                if (active) setError('Failed to load doctors list.');
+            })
+            .finally(() => {
+                if (active) setLoadingDoctors(false);
+            });
+        return () => {
+            active = false;
         };
-        fetchDoctors();
     }, []);
 
-    const timeSlots = [
-        { label: '09:00 AM', value: '09:00' },
-        { label: '09:30 AM', value: '09:30' },
-        { label: '10:00 AM', value: '10:00' },
-        { label: '02:00 PM', value: '14:00' },
-    ];
+    const selectedDoctor = useMemo(
+        () => doctorLists.find((d) => d._id === form.doctorId) || null,
+        [doctorLists, form.doctorId]
+    );
+
+    const timeSlots = useMemo(() => {
+        if (selectedDoctor?.availableSlots?.length) {
+            return selectedDoctor.availableSlots;
+        }
+        return DEFAULT_SLOTS;
+    }, [selectedDoctor]);
 
     const handleChange = useCallback((e) => {
-        setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
+        const { name, value } = e.target;
+        setForm((prev) => ({ ...prev, [name]: value }));
     }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        let yourAppointment;
-        if (details && details._id) {
-            yourAppointment = await updateAppointment({ ...form, _id: details._id });
-        } else {
-            yourAppointment = await makeAppointment(form);
-        }
+        setError('');
+        setSubmitting(true);
 
-        if (yourAppointment) {
-            console.log('Appointment saved successfully');
-            navigate('/');
-        } else {
-            console.error('Failed to save appointment');
+        try {
+            if (isEditingExisting) {
+                await updateAppointment(details._id, {
+                    date: form.date,
+                    timeSlot: form.timeSlot,
+                    notes: form.notes || undefined,
+                });
+            } else {
+                await makeAppointment({
+                    doctorId: form.doctorId,
+                    date: form.date,
+                    timeSlot: form.timeSlot,
+                    notes: form.notes || undefined,
+                });
+            }
+            navigate('/myappointment');
+        } catch (err) {
+            setError(err?.response?.data?.message || 'Failed to save appointment.');
+        } finally {
+            setSubmitting(false);
         }
     };
 
     return (
         <div>
             <Header />
-            {details && !edit ? (
-                <div className="max-w-md mx-auto my-10 p-6 bg-white rounded-2xl shadow-lg space-y-8">
-                    <h2 className="text-xl font-semibold text-center text-gray-800">Appointment Details</h2>
+            <div className="max-w-md mx-auto mt-10 p-6 bg-white rounded-xl shadow">
+                <h2 className="text-xl font-semibold mb-4 text-gray-800">
+                    {isEditingExisting ? 'Reschedule Appointment' : 'Book Appointment'}
+                </h2>
 
-                    <div className="text-gray-700 space-y-2">
-                        <p><span className="font-medium">Patient Name:</span> {details.patientName || 'N/A'}</p>
-                        <p><span className="font-medium">Date:</span> {form.date}</p>
-                        <p><span className="font-medium">Doctor:</span> {form.doctor}</p>
-                        <p><span className="font-medium">Status:</span> {form.status}</p>
-                        <p><span className="font-medium">Time Slot:</span> {form.timeSlot}</p>
+                {error && (
+                    <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
+                        {error}
+                    </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium mb-1">Doctor *</label>
+                        <select
+                            name="doctorId"
+                            value={form.doctorId}
+                            onChange={handleChange}
+                            disabled={isEditingExisting || loadingDoctors}
+                            required
+                            className="w-full border p-2 rounded disabled:bg-gray-100"
+                        >
+                            <option value="">
+                                {loadingDoctors ? 'Loading doctors...' : 'Select Doctor'}
+                            </option>
+                            {doctorLists.map((doc) => (
+                                <option key={doc._id} value={doc._id}>
+                                    {doc.fullName} ({doc.specialization})
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
-                    <button
-                        onClick={() => setEdit(true)}
-                        className="w-full py-2 mt-2 bg-yellow-500 text-white font-semibold rounded-lg hover:bg-yellow-600 transition"
-                    >
-                        Edit Appointment
-                    </button>
-                </div>
-
-            ) : (
-                <div className="max-w-md mx-auto p-4">
-                    <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium mb-1">Date *</label>
                         <input
                             type="date"
                             name="date"
@@ -97,24 +137,12 @@ function AppointmentForm() {
                             onChange={handleChange}
                             className="w-full border p-2 rounded"
                             required
-                            min={new Date().toISOString().split("T")[0]}
+                            min={new Date().toISOString().split('T')[0]}
                         />
+                    </div>
 
-                        <select
-                            name="doctor"
-                            value={form.doctor}
-                            onChange={handleChange}
-                            required
-                            className="w-full border p-2 rounded"
-                        >
-                            <option value="">Select Doctor</option>
-                            {doctorLists.map((doc) => (
-                                <option key={doc.fullName} value={doc.fullName}>
-                                    {doc.fullName}
-                                </option>
-                            ))}
-                        </select>
-
+                    <div>
+                        <label className="block text-sm font-medium mb-1">Time Slot *</label>
                         <select
                             name="timeSlot"
                             value={form.timeSlot}
@@ -123,40 +151,39 @@ function AppointmentForm() {
                             className="w-full border p-2 rounded"
                         >
                             <option value="">Select Time Slot</option>
-                            {timeSlots.map((time) => (
-                                <option key={time.value} value={time.value} >
-                                    {time.label}
+                            {timeSlots.map((slot) => (
+                                <option key={slot} value={slot}>
+                                    {slot}
                                 </option>
                             ))}
                         </select>
+                    </div>
 
-                        <input
-                            type="text"
-                            name="status"
-                            value={form.status}
-                            readOnly
-                            className="w-full border p-2 rounded bg-gray-100"
+                    <div>
+                        <label className="block text-sm font-medium mb-1">Notes (optional)</label>
+                        <textarea
+                            name="notes"
+                            value={form.notes}
+                            onChange={handleChange}
+                            rows={2}
+                            maxLength={500}
+                            className="w-full border p-2 rounded"
                         />
+                    </div>
 
-                        <div className='flex flex-row gap-48'>
-                            <button
-                                type="submit"
-                                className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700"
-                                disabled={!form.doctor || !form.date || !form.timeSlot}
-                            >
-                                {details && details._id ? 'Update' : 'Book'} Appointment
-                            </button>
-                            <button
-                                type="submit"
-                                className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700"
-                                onClick={() => setEdit(false)}
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            )}
+                    <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full py-2 bg-blue-600 text-white font-semibold rounded hover:bg-blue-700 disabled:opacity-50"
+                    >
+                        {submitting
+                            ? 'Saving...'
+                            : isEditingExisting
+                            ? 'Confirm Reschedule'
+                            : 'Book Appointment'}
+                    </button>
+                </form>
+            </div>
         </div>
     );
 }

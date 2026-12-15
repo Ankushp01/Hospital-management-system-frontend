@@ -1,12 +1,39 @@
-# React + Vite
+# Hospital Management System — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite frontend for the CareCure Hospital Management System, integrated with the hardened Express backend using in-memory JWT access tokens, `HttpOnly` refresh cookies, single-flight token refresh, and role-based route protection.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 1. Technology Stack
+* **Framework:** React 19, Vite 7
+* **Routing:** `react-router-dom` v7 (`createBrowserRouter`)
+* **State Management:** Redux Toolkit (`authSlice`)
+* **HTTP Client:** Axios with request/response interceptors
+* **Forms & Styling:** `react-hook-form`, Tailwind CSS v4, `jspdf`
 
-## Expanding the ESLint configuration
+---
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## 2. Authentication & API Integration
+* **In-Memory Access Token:** The short-lived JWT access token is kept only in memory (`src/axios/axios.js` + Redux `authSlice`) and never written to `localStorage`.
+* **Session Restoration:** On app mount (`src/App.jsx`), `POST /api/v1/auth/refresh` silently restores the session using the `HttpOnly` refresh cookie.
+* **Single-Flight Refresh Interceptor:** Concurrent `401` responses share a single in-flight `/auth/refresh` promise to avoid duplicate refresh calls and infinite loops.
+* **Role-Based Route Protection:** `src/components/ProtectedRoute.jsx` enforces authentication and role checks for `/appointment`, `/myappointment`, `/prescription`, `/prescriptionByDoctor`, `/profile`, `/dashboard`, and `/admin` (which is restricted to `Admin` user provisioning).
+
+---
+
+## 3. Environment Configuration
+Copy `.env.example` to `.env`:
+```env
+VITE_API_URL=http://localhost:8000/api/v1
+```
+
+---
+
+## 4. Local Development, Testing & Build
+```bash
+npm install
+npm run lint
+npm test
+npm run build
+npm run dev
+```
