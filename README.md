@@ -30,8 +30,11 @@ VITE_API_URL=http://localhost:8000/api/v1
 ---
 
 ## 4. Local Development, Testing & Build
-```bash
-npm install
+
+**Windows PowerShell:**
+```powershell
+npm ci
+Copy-Item .env.example .env
 npm run lint
 npm test
 npm run build
