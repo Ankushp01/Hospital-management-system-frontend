@@ -28,6 +28,9 @@ export const api = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
     timeout: 15000,
+    headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+    },
 });
 
 api.interceptors.request.use(
@@ -41,7 +44,7 @@ api.interceptors.request.use(
     (error) => Promise.reject(error)
 );
 
-const AUTH_NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
+const AUTH_NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
 
 api.interceptors.response.use(
     (response) => response,
